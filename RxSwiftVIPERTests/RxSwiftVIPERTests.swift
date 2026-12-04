@@ -41,8 +41,10 @@ final class RxSwiftVIPERTests: XCTestCase {
             return .just([])
         }
 
-        list.inputs.reachedBottomTrigger.onNext(())
-        list.inputs.reachedBottomTrigger.onNext(())
+        loadNextPage(list)
+        assertIgnoresTriggers(list.outputs.isLoading) {
+            list.inputs.reachedBottomTrigger.onNext(())
+        }
 
         XCTAssertEqual(requestedPages, [1])
     }
@@ -60,9 +62,11 @@ final class RxSwiftVIPERTests: XCTestCase {
             .subscribe(onNext: { repositories = $0 })
             .disposed(by: disposeBag)
 
-        list.inputs.reachedBottomTrigger.onNext(())
-        list.inputs.reachedBottomTrigger.onNext(())
-        list.inputs.reachedBottomTrigger.onNext(())
+        loadNextPage(list)
+        loadNextPage(list)
+        assertIgnoresTriggers(list.outputs.isLoading) {
+            list.inputs.reachedBottomTrigger.onNext(())
+        }
 
         XCTAssertEqual(requestedPages, [1, 2])
         XCTAssertEqual(repositories.map { $0.id }, Array(1...101))
@@ -85,11 +89,13 @@ final class RxSwiftVIPERTests: XCTestCase {
             .subscribe(onNext: { repositories = $0 })
             .disposed(by: disposeBag)
 
-        list.inputs.reachedBottomTrigger.onNext(())
-        list.inputs.reachedBottomTrigger.onNext(())
+        loadNextPage(list)
+        waitForRequest(list.outputs.isLoading, result: list.outputs.error) {
+            list.inputs.reachedBottomTrigger.onNext(())
+        }
 
         XCTAssertEqual(repositories.map { $0.id }, Array(1...100))
-        list.inputs.reachedBottomTrigger.onNext(())
+        loadNextPage(list)
 
         XCTAssertEqual(requestedPages, [1, 2, 2])
         XCTAssertEqual(errors.count, 1)
@@ -110,11 +116,17 @@ final class RxSwiftVIPERTests: XCTestCase {
         list.outputs.error.subscribe(onNext: { errors.append($0) }).disposed(by: disposeBag)
         list.outputs.isLoading.subscribe(onNext: { loadingStates.append($0) }).disposed(by: disposeBag)
 
-        list.inputs.reachedBottomTrigger.onNext(())
-        list.inputs.reachedBottomTrigger.onNext(())
+        waitForLoadingToStart(list.outputs.isLoading) {
+            list.inputs.reachedBottomTrigger.onNext(())
+        }
+        assertIgnoresTriggers(list.outputs.isLoading) {
+            list.inputs.reachedBottomTrigger.onNext(())
+        }
         XCTAssertEqual(loadingStates.last, true)
-        response.onNext([])
-        response.onCompleted()
+        waitForRequest(list.outputs.isLoading, result: list.outputs.gitHubRepositories.asObservable().skip(1)) {
+            response.onNext([])
+            response.onCompleted()
+        }
 
         XCTAssertEqual(requestedPages, [1])
         XCTAssertTrue(errors.isEmpty)
@@ -132,7 +144,11 @@ final class RxSwiftVIPERTests: XCTestCase {
             .subscribe(onNext: { repositories = $0 })
             .disposed(by: disposeBag)
 
-        for _ in 0..<12 { list.inputs.reachedBottomTrigger.onNext(()) }
+        for _ in 0..<10 { loadNextPage(list) }
+        assertIgnoresTriggers(list.outputs.isLoading) {
+            list.inputs.reachedBottomTrigger.onNext(())
+            list.inputs.reachedBottomTrigger.onNext(())
+        }
 
         XCTAssertEqual(requestedPages, Array(1...10))
         XCTAssertEqual(repositories.count, 1000)
@@ -149,13 +165,69 @@ final class RxSwiftVIPERTests: XCTestCase {
         interactor.searchActionError.subscribe(onNext: { errors.append($0) }).disposed(by: disposeBag)
         let request = GitHubApi.SearchRequest(language: "Swift", page: 1)
 
-        interactor.seachActionTrigger.onNext(request)
-        interactor.seachActionTrigger.onNext(request)
-        response.onNext(SearchRepositoriesResponse(items: []))
-        response.onCompleted()
+        waitForLoadingToStart(interactor.searchActionIsLoading) {
+            interactor.seachActionTrigger.onNext(request)
+        }
+        assertIgnoresTriggers(interactor.searchActionIsLoading) {
+            interactor.seachActionTrigger.onNext(request)
+        }
+        waitForRequest(interactor.searchActionIsLoading, result: interactor.searchResponse) {
+            response.onNext(SearchRepositoriesResponse(items: []))
+            response.onCompleted()
+        }
 
         XCTAssertEqual(requestCount, 1)
         XCTAssertTrue(errors.isEmpty)
+    }
+
+    private func loadNextPage(_ list: ListPresenter) {
+        waitForRequest(list.outputs.isLoading, result: list.outputs.gitHubRepositories.asObservable().skip(1)) {
+            list.inputs.reachedBottomTrigger.onNext(())
+        }
+    }
+
+    private func waitForRequest<Result>(_ loading: Observable<Bool>,
+                                        result: Observable<Result>,
+                                        action: () -> Void) {
+        // MainScheduler can defer nested work even when the trigger is on main.
+        // Wait for both delivery and completion; their relative order is irrelevant.
+        let delivered = expectation(description: "Search result or error delivered")
+        let finished = expectation(description: "Search finished")
+        let resultSubscription = result.take(1)
+            .subscribe(onNext: { _ in delivered.fulfill() })
+        let loadingSubscription = loading
+            .skipWhile { !$0 }
+            .filter { !$0 }
+            .take(1)
+            .subscribe(onNext: { _ in finished.fulfill() })
+        defer {
+            resultSubscription.dispose()
+            loadingSubscription.dispose()
+        }
+
+        action()
+        wait(for: [delivered, finished], timeout: 5)
+    }
+
+    private func waitForLoadingToStart(_ loading: Observable<Bool>, action: () -> Void) {
+        let started = expectation(description: "Search started")
+        let subscription = loading.filter { $0 }.take(1)
+            .subscribe(onNext: { _ in started.fulfill() })
+        defer { subscription.dispose() }
+
+        action()
+        wait(for: [started], timeout: 5)
+    }
+
+    private func assertIgnoresTriggers(_ loading: Observable<Bool>, action: () -> Void) {
+        let unexpected = expectation(description: "No additional search starts")
+        unexpected.isInverted = true
+        let subscription = loading.skip(1).filter { $0 }.take(1)
+            .subscribe(onNext: { _ in unexpected.fulfill() })
+        defer { subscription.dispose() }
+
+        action()
+        wait(for: [unexpected], timeout: 1)
     }
 
     private func makeList(search: @escaping (GitHubApi.SearchRequest) -> Observable<[GitHubRepository]>) -> ListPresenter {
