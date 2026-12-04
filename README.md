@@ -13,15 +13,26 @@ Part of the project is a unique way.
 ### Architecture
 <img src="./READMEResources/diagram.jpg" width="100%">
 
-### Run Sample 
+### Run Sample
+
 1. Clone this repository.
     ```
     git clone git@github.com:yokurin/RxSwift-VIPER-iOS.git
     ```
 
-2. Open `RxSwiftVIPER.xcworkspace` in Xcode. 
+2. Install the locked dependencies with CocoaPods 1.16.2.
+    Run this even though `Pods` is checked in: installation reapplies the
+    deployment-target settings and the legacy RxCocoa compatibility fix required
+    by current Xcode.
+    ```sh
+    cd RxSwift-VIPER-iOS
+    gem install cocoapods -v 1.16.2 --no-document
+    pod _1.16.2_ install
+    ```
 
-3. Run
+3. Open `RxSwiftVIPER.xcworkspace` in Xcode.
+
+4. Run
 
 ## Description
   
@@ -56,6 +67,11 @@ uses Xcode 16.4 on macOS 15. It selects an available simulator for that Xcode's
 SDK, creates an iPhone device when needed, and downloads the matching runtime
 only if it is missing. Library versions remain pinned by `Podfile.lock`;
 use `pod install` to preserve them.
+
+The Podfile applies the initializer-inheritance workaround documented in
+[RxSwift issue #2515](https://github.com/ReactiveX/RxSwift/issues/2515) to the
+locked RxCocoa 4.x sources on each installation. This keeps the sample's existing
+dependency APIs while allowing them to compile with current Swift compilers.
 
 ### Search behavior
 
