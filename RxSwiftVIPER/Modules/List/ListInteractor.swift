@@ -25,23 +25,38 @@ final class ListInteractor {
 
     private let disposeBag = DisposeBag()
 
-    init() {
+    init(search: @escaping (GitHubApi.SearchRequest) -> Observable<SearchRepositoriesResponse> = {
+        Session.shared.rx.send($0).asObservable()
+    }) {
 
         self.searchAction = Action { request in
-            return Session.shared.rx.send(request)
+            return search(request).observeOn(MainScheduler.instance)
         }
 
         let _searchResponse = PublishRelay<SearchRepositoriesResponse>()
         self.searchResponse = _searchResponse.asObservable()
 
-        self.searchActionIsLoading = searchAction.executing.startWith(false)
-        self.searchActionError = searchAction.errors.map { _ in NSError(domain: "Network Error", code: 0, userInfo: nil) }
+        self.searchActionIsLoading = searchAction.executing.distinctUntilChanged()
+        self.searchActionError = searchAction.errors.flatMap { actionError -> Observable<NSError> in
+            guard case .underlyingError(let error) = actionError else { return .empty() }
+            if let sessionError = error as? SessionTaskError {
+                switch sessionError {
+                case .connectionError(let underlying), .requestError(let underlying), .responseError(let underlying):
+                    return .just(underlying as NSError)
+                }
+            }
+            return .just(error as NSError)
+        }
 
         searchAction.elements.asObservable()
             .bind(to: _searchResponse)
             .disposed(by: disposeBag)
 
         seachActionTrigger.asObservable()
+            .observeOn(MainScheduler.instance)
+            .withLatestFrom(searchAction.enabled) { ($0, $1) }
+            .filter { $0.1 }
+            .map { $0.0 }
             .bind(to: searchAction.inputs)
             .disposed(by: disposeBag)
     }

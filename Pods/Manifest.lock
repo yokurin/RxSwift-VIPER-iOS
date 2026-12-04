@@ -13,9 +13,6 @@ PODS:
   - RxTest (4.4.0):
     - RxAtomic (~> 4.4)
     - RxSwift (~> 4.0)
-  - RxWebKit (0.3.7):
-    - RxCocoa (~> 4.0)
-    - RxSwift (~> 4.0)
 
 DEPENDENCIES:
   - Action
@@ -23,10 +20,9 @@ DEPENDENCIES:
   - RxCocoa
   - RxSwift
   - RxTest
-  - RxWebKit
 
 SPEC REPOS:
-  https://github.com/cocoapods/specs.git:
+  trunk:
     - Action
     - APIKit
     - Result
@@ -34,7 +30,6 @@ SPEC REPOS:
     - RxCocoa
     - RxSwift
     - RxTest
-    - RxWebKit
 
 SPEC CHECKSUMS:
   Action: 2f461c203c480b17aa99b3bb166e4329ecff6908
@@ -44,8 +39,7 @@ SPEC CHECKSUMS:
   RxCocoa: df63ebf7b9a70d6b4eeea407ed5dd4efc8979749
   RxSwift: 5976ecd04fc2fefd648827c23de5e11157faa973
   RxTest: 19d03286bdc0a3aaea5d61d4cde31fdf4bb8a5ba
-  RxWebKit: e39e220919e5e24546c837f5f60689036a1e5920
 
-PODFILE CHECKSUM: 8c35cc8fd66d5f8f18f11f7b6631b6a1acb87735
+PODFILE CHECKSUM: a8ff18edd81ef5ba60efa9d34331f2197d3135c5
 
-COCOAPODS: 1.5.3
+COCOAPODS: 1.16.2
