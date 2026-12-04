@@ -61,9 +61,12 @@ final class ListViewController: UIViewController {
 
         presenter.outputs.error
             .observeOn(MainScheduler.asyncInstance)
-            .subscribe(onNext: { [weak self] isLoading in
-                let ac = UIAlertController(title: "Network Error", message: nil, preferredStyle: .alert)
-                ac.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
+            .subscribe(onNext: { [weak self] error in
+                let ac = UIAlertController(title: "Unable to Load Repositories", message: error.localizedDescription, preferredStyle: .alert)
+                ac.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
+                ac.addAction(UIAlertAction(title: "Retry", style: .default) { [weak self] _ in
+                    self?.presenter.inputs.reachedBottomTrigger.onNext(())
+                })
                 self?.present(ac, animated: true)
             })
             .disposed(by: disposeBag)
@@ -96,7 +99,7 @@ extension ListViewController: UITableViewDelegate, UITableViewDataSource {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "subtitle")
         cell.textLabel?.text = "\(repo.fullName)"
         cell.detailTextLabel?.textColor = UIColor.lightGray
-        cell.detailTextLabel?.text = "\(repo.description)"
+        cell.detailTextLabel?.text = repo.description ?? "No description provided."
         return cell
     }
 

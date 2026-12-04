@@ -44,6 +44,7 @@ final class ListPresenter: ListPresenterInterface, ListPresenterInputs, ListPres
     class SearchApiState {
         var page: Int
         var language: String
+        var hasMorePages = true
 
         init(language: String, page: Int) {
             self.language = language
@@ -92,8 +93,9 @@ final class ListPresenter: ListPresenterInterface, ListPresenterInputs, ListPres
             .disposed(by: disposeBag)
 
         reachedBottomTrigger.asObservable()
+            .observeOn(MainScheduler.instance)
             .withLatestFrom(Observable.just(searchApiState))
-            .filter { $0.page < 5 }
+            .filter { $0.hasMorePages && $0.page <= GitHubApi.SearchRequest.maximumPage }
             .map { GitHubApi.SearchRequest(language: $0.language, page: $0.page) }
             .withLatestFrom(isLoading) { ($0, $1) }
             .filter { !$0.1 }
@@ -108,11 +110,17 @@ final class ListPresenter: ListPresenterInterface, ListPresenterInputs, ListPres
 
         dependencies.interactor.searchResponse
             .map { $0.items }
-            .withLatestFrom(gitHubRepositories) { ($1, $0) }
-            .map { $0.0 +  $0.1 }
-            .subscribe(onNext: { [weak self] gitHubRepositories in
-                self?.gitHubRepositories.accept(gitHubRepositories)
-                self?.searchApiState.page += 1
+            .subscribe(onNext: { [weak self] repositories in
+                guard let self = self else { return }
+
+                // Star rankings can change between pages; keep each repository once.
+                let currentRepositories = self.gitHubRepositories.value
+                var ids = Set(currentRepositories.map { $0.id })
+                let newRepositories = repositories.filter { ids.insert($0.id).inserted }
+                self.searchApiState.page += 1
+                self.searchApiState.hasMorePages = repositories.count == GitHubApi.SearchRequest.pageSize
+                    && self.searchApiState.page <= GitHubApi.SearchRequest.maximumPage
+                self.gitHubRepositories.accept(currentRepositories + newRepositories)
             })
             .disposed(by: disposeBag)
     }
