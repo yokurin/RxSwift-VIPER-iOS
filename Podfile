@@ -9,7 +9,6 @@ target 'RxSwiftVIPER' do
   pod 'RxCocoa'
   pod 'RxSwift'
   pod 'Action'
-  pod 'RxWebKit'
   pod 'APIKit'
 
   target 'RxSwiftVIPERTests' do
